@@ -1229,6 +1229,27 @@ in
       (lib.mapAttrs' (
         key: _: lib.nameValuePair (unitOf key) { serviceConfig.TimeoutStartSec = lib.mkDefault "20min"; }
       ) allRunners)
+      # nixpkgs' runner unit denies capset (its SystemCallFilter, service.nix), and Chromium's renderer
+      # calls capset: the kernel kills it with SIGSYS, and every browser test on a runner fails with
+      # "Target crashed". The unit's CapabilityBoundingSet is empty and NoNewPrivileges is set, so capset
+      # cannot raise a capability; the rest of nixpkgs' filter stays. The list is nixpkgs' at this flake's
+      # lock, without "~capset": if nixpkgs changes its list, copy the new one here.
+      (lib.mapAttrs' (
+        key: _:
+        lib.nameValuePair (unitOf key) {
+          serviceConfig.SystemCallFilter = lib.mkForce [
+            "~@clock"
+            "~@cpu-emulation"
+            "~@module"
+            "~@mount"
+            "~@obsolete"
+            "~@raw-io"
+            "~@reboot"
+            "~setdomainname"
+            "~sethostname"
+          ];
+        }
+      ) allRunners)
       # The runners' sandbox (ProtectSystem = strict) makes everything but
       # their workDir read-only.
       (lib.mkIf (cacheDir != null) (

@@ -195,6 +195,7 @@
       # github-runner-gc checks that garbage collection waits for the runners' jobs.
       # github-runner-sweep checks the shared tool cache and the sweep of
       # checkouts nothing uses any more.
+      # github-runner-syscalls checks that the runners may call capset (Chromium's renderer needs it).
       checks.${system} = template.checks.${system} // {
         eval = pkgs.runCommand "devhost-eval-check" { } ''
           echo "${builtins.unsafeDiscardStringContext self.nixosConfigurations.example.config.system.build.toplevel.drvPath}" > "$out"
@@ -206,6 +207,7 @@
           import ./tests/github-runner-gc.nix { inherit inputs; }
         );
         github-runner-sweep = pkgs.testers.runNixOSTest ./tests/github-runner-sweep.nix;
+        github-runner-syscalls = pkgs.testers.runNixOSTest ./tests/github-runner-syscalls.nix;
       };
 
       formatter.${system} = pkgs.nixfmt;
