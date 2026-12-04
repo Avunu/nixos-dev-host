@@ -196,6 +196,8 @@
       # github-runner-sweep checks the shared tool cache and the sweep of
       # checkouts nothing uses any more.
       # github-runner-syscalls checks that the runners may call capset (Chromium's renderer needs it).
+      # runners-gate checks the gate that system-upgrade's switch runs under, with fake jobs (a
+      # Runner.Worker and a mark): the command waits while a job is marked, and holds the lock.
       checks.${system} = template.checks.${system} // {
         eval = pkgs.runCommand "devhost-eval-check" { } ''
           echo "${builtins.unsafeDiscardStringContext self.nixosConfigurations.example.config.system.build.toplevel.drvPath}" > "$out"
@@ -208,6 +210,7 @@
         );
         github-runner-sweep = pkgs.testers.runNixOSTest ./tests/github-runner-sweep.nix;
         github-runner-syscalls = pkgs.testers.runNixOSTest ./tests/github-runner-syscalls.nix;
+        runners-gate = pkgs.testers.runNixOSTest ./tests/runners-gate.nix;
       };
 
       formatter.${system} = pkgs.nixfmt;

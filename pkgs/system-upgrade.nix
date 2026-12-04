@@ -5,6 +5,11 @@
 # Two shapes, fixed at build time by the flake reference:
 #   /etc/nixos (a path)  update the local flake's lock, switch if it moved
 #   github:Owner/repo#x  switch to the repository's HEAD, if it moved
+#
+# Either way the system is built first and switched second, and only the
+# switch waits for the runners: see pkgs/runners-gate.nix. A switch restarts
+# every runner unit whose definition changed, which kills the jobs on it, so
+# it is made only when no job is running.
 {
   pkgs,
   # The system's own nix (config.nix.package), so the lock is updated and the
@@ -25,6 +30,7 @@ let
   inherit (pkgs) lib;
   local = lib.hasPrefix "/" flake;
   ref = lib.escapeShellArg flake;
+  gate = import ./runners-gate.nix { inherit pkgs; };
 in
 pkgs.writeShellApplication {
   name = "system-upgrade";
@@ -61,7 +67,14 @@ pkgs.writeShellApplication {
           exit 0
         fi
 
-        nixos-rebuild switch --flake ${ref}
+        # Build outside the gate: a build takes minutes, and no job waits for it.
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cd "$work"
+        nixos-rebuild build --flake ${ref}
+
+        # Only the switch waits for the runners.
+        ${gate}/bin/github-runners-gate -- nixos-rebuild switch --flake ${ref}
       ''
     else
       ''
@@ -79,7 +92,22 @@ pkgs.writeShellApplication {
           exit 0
         fi
 
-        nixos-rebuild switch --refresh --flake "$REF"
+        # Build and switch the revision that was just resolved, so the switch
+        # below does not fetch a newer one while the gate is held.
+        if [ -n "$LATEST" ]; then
+          PINNED="''${REF%%#*}/$LATEST#''${REF#*#}"
+        else
+          PINNED="$REF"
+        fi
+
+        # Build outside the gate: a build takes minutes, and no job waits for it.
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        cd "$work"
+        nixos-rebuild build --refresh --flake "$PINNED"
+
+        # Only the switch waits for the runners.
+        ${gate}/bin/github-runners-gate -- nixos-rebuild switch --refresh --flake "$PINNED"
       ''
   )
   + ''
