@@ -161,6 +161,51 @@ let
   gateJobs = "${gateDir}/jobs";
   gateStamp = "${gateDir}/last-collection";
 
+  # A runner keeps its checkouts between jobs, and a job cancelled while git was
+  # fetching submodules leaves one half made: a clone whose HEAD names no commit.
+  # `git submodule update --force` then fails with "Unable to find current
+  # revision", and so do `git clean` and actions/checkout's own cleaning, so that
+  # repository fails on that runner until its checkout is removed. So before a job,
+  # a submodule's clone with no valid HEAD goes, with its working tree, and git
+  # clones it again. So do the lock files a killed git left in the healthy ones: this
+  # runner has no other job, so nothing holds them.
+  healSubmodules = pkgs.writeShellApplication {
+    name = "github-runner-heal-submodules";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gitMinimal
+    ];
+    text = ''
+      # The runner gives its hooks the job's checkout. Only one in this runner's
+      # own workDir is touched.
+      work=$(realpath -e -- "$1")
+      checkout=$(realpath -e -- "''${GITHUB_WORKSPACE:-}" 2>/dev/null) || exit 0
+      [[ "$checkout" == "$work"/* ]] || exit 0
+      [ -d "$checkout/.git/modules" ] || exit 0
+
+      # A clone is a directory with both a HEAD and objects. A nested submodule's
+      # is inside its parent's, and is gone if the parent's went first.
+      find "$checkout/.git/modules" -type f -name HEAD -printf '%h\0' | sort -z |
+        while IFS= read -r -d "" clone; do
+          [ -d "$clone/objects" ] || continue
+          if git --git-dir="$clone" rev-parse --quiet --verify 'HEAD^{commit}' >/dev/null 2>&1; then
+            find "$clone" -maxdepth 1 -type f -name '*.lock' -delete
+            continue
+          fi
+          echo "Removing the unfinished submodule clone $clone: git will clone it again."
+          # Where its files are, from the clone's own config, relative to it. Never
+          # the checkout itself, nor anything outside it.
+          tree=$(git config --file "$clone/config" core.worktree 2>/dev/null || true)
+          if [ -n "$tree" ] && tree=$(cd "$clone" && realpath -e -- "$tree" 2>/dev/null) &&
+            [[ "$tree" == "$checkout"/* && "$tree/" != "$checkout/.git/"* ]]; then
+            rm -rf --one-file-system -- "$tree"
+          fi
+          rm -rf --one-file-system -- "$clone"
+        done
+    '';
+  };
+
   # The runner runs a hook as `bash -e`, and only one whose name ends in .sh. A
   # gate that cannot do its work must never be what fails a job.
   jobStartedHook =
@@ -169,6 +214,9 @@ let
       exec 9>${gateLock} || exit 0
       ${pkgs.util-linux}/bin/flock -s 9 || exit 0
       : >${gateJobs}/${key} || exit 0
+      # Marked, so nothing collects or sweeps under this: the lock can go.
+      exec 9>&-
+      ${pkgs.coreutils}/bin/timeout 120 ${lib.getExe healSubmodules} ${workDirOf key} || exit 0
     '';
   jobCompletedHook =
     key:
