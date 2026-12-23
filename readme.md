@@ -269,6 +269,11 @@ with `systemctl start nix-gc`, not `nix-collect-garbage`.
 Nix refuses anything else (`1w` was this module's default once, and every
 collection on every host failed at once), so the module asserts it at evaluation.
 
+Checkouts stay between jobs, so a job cancelled while git was fetching submodules
+can leave one half cloned, which git and actions/checkout can't recover from. Before
+each job, the runner's started hook removes such clones from that job's checkout, and
+git clones them again. The healthy ones stay.
+
 A runner's workDir is also its `HOME`, and nothing bounds what builds up in it.
 Two settings do:
 
