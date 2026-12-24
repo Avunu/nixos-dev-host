@@ -22,7 +22,7 @@
 #   services.nix    the remaining daemons, each with a reason to be here
 #   containers.nix  podman and container storage
 #   packages.nix    what is installed, and the shell environment
-#   system.nix      console (btop on tty1), locale, users, documentation
+#   system.nix      keyboard, locale, users, documentation
 #   secrets.nix     the agenix identity (/etc/agenix/key) and GitHub access
 #                   built on it
 #
@@ -45,10 +45,12 @@
   imports = [
     inputs.determinate.nixosModules.default
     inputs.disko.nixosModules.disko
+    inputs.nixos-common.nixosModules.default
 
     ./options.nix
 
     ./boot.nix
+    ./common.nix
     ./containers.nix
     ./flake-auto-update.nix
     ./github-app.nix

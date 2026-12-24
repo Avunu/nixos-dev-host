@@ -95,16 +95,7 @@ with lib;
       "vm.dirty_background_ratio" = mkDefault 5;
 
       # ── Reclaim ────────────────────────────────────────────
-      # High swappiness on purpose. zswap (storage.nix) benefits from eager
-      # swapping: a page sent to swap lands in its RAM-resident compressed
-      # pool first, which is nearly as cheap as not swapping at all, and
-      # only spills to the disk swap partition once that pool fills. The
-      # alternative — reclaiming file-backed pages instead — is worse on a
-      # build host, because those file-backed pages are the Nix store and
-      # the compiler's own text, so refaulting them is the stall you
-      # actually feel. 100 favors swap over that kind of reclaim and avoids
-      # OOM before the zswap pool is exhausted.
-      "vm.swappiness" = mkDefault 100;
+      # vm.swappiness comes with zswap (common.nix).
 
       # No vm.page-cluster override. That used to be pinned to 0 for zram,
       # where every swap-in is a decompression and reading unrequested

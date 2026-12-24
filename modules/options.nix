@@ -509,7 +509,7 @@ with lib;
         description = ''
           btop on tty1 instead of a login prompt, so a screen plugged into the
           machine shows what it is doing. It is a systemd service that owns
-          the console the way a display manager would (modules/system.nix),
+          the console the way a display manager would (nixos-common),
           not a program started from a login shell, so there is no login to
           get past and nothing to log out of.
 
