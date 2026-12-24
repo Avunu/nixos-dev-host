@@ -29,6 +29,10 @@
       inputs.darwin.follows = "";
       inputs.home-manager.follows = "";
     };
+    nixos-common = {
+      url = "github:Avunu/nixos-common/release";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     nixos-install-helper = {
       url = "github:Avunu/nixos-install-helper";
       inputs.nixpkgs.follows = "nixpkgs";

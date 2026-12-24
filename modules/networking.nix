@@ -59,21 +59,6 @@ in
   # until systemd-networkd-wait-online gives up on its timeout.
   systemd.network.wait-online.anyInterface = mkDefault true;
 
-  # ── mDNS ────────────────────────────────────────────────────
-  # Publishing is on, which is the opposite of what the sibling desktop
-  # module does and is deliberate: local/deploy.sh and local/update.sh reach
-  # this machine as <hostname>.local, so publishing is part of how the box is
-  # administered rather than a speculative convenience.
-  services.avahi = {
-    enable = mkDefault cfg.features.networkDiscovery;
-    nssmdns4 = mkDefault true;
-    settings.publish = {
-      publish-addresses = mkDefault true;
-      disable-publishing = mkDefault false;
-      publish-workstation = mkDefault true;
-    };
-  };
-
   # ── SSH ─────────────────────────────────────────────────────
   # The only way in. Keys only — devHost.initialPassword is a console
   # credential and deliberately cannot be used over the network.
