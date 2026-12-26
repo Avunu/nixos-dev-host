@@ -100,9 +100,19 @@ in
             # mounted in the initrd, before the init that lives inside it is
             # run.
             mountOptions = btrfsMountOptions cfg.nixDiskCompression;
+            # One copy of the metadata, unlike the root: a store is mostly
+            # metadata-heavy small files and can be rebuilt or downloaded
+            # again, so a second copy of it costs more space and writes than
+            # it protects. mkfs.btrfs's man page asks for both profiles to be
+            # stated, hence -d too. Converting an installed disk:
+            # devHost.nixDiskDevice's description.
             extraArgs = [
               "-L"
               "nix"
+              "-d"
+              "single"
+              "-m"
+              "single"
             ];
           };
         };
