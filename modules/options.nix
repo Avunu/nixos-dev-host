@@ -47,6 +47,11 @@ with lib;
         formatted, and the machine will not boot; move an installed store
         over by hand instead.
 
+        Its metadata is kept once, not twice as on the root: a store can be
+        rebuilt. A disk formatted before that was the default still has two
+        copies until it is converted, which works while it is mounted:
+        `btrfs balance start -f -mconvert=single /nix`.
+
         Prefer a /dev/disk/by-id/ path. /dev/sdX is whichever disk the kernel
         probed first, so it can name the installer's own USB stick.
       '';
