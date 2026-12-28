@@ -60,6 +60,8 @@
 #
 # Garbage collection waits for the jobs: see `gcGate` below.
 #
+# Processes that a finished job left running are stopped (`stopLeftovers`).
+#
 # Not part of nixosModules.devHost: a host opts in by importing
 # nixos-dev-host.nixosModules.githubRepoRunners. The one thing it still
 # provides itself is the token's agenix secret, owned by `user`.
@@ -632,6 +634,80 @@ let
     lib.concatMap (repo: map (mkRepoRunner repo) (lib.range 1 (countOf repo))) served
   );
 
+  # Stops what finished jobs left running in the runners' units. The runner's own
+  # cleanup finds a job's processes by an environment variable, which a daemon that
+  # clears its environment escapes: on 2026-12-28, 172 `flow serve` processes were
+  # left on nix-runner-ect1250, the ones over 6 hours old holding 8.5 GB of swap. A
+  # runner has one job at a time, so whatever in its unit is older than the current
+  # Runner.Worker, other than the listener itself, belongs to a job that is over.
+  # Without a worker, that is everything.
+  stopLeftovers = pkgs.writeShellApplication {
+    name = "github-runners-stop-leftovers";
+    runtimeInputs = [
+      pkgs.coreutils
+      config.systemd.package
+    ];
+    text = ''
+      # A process's start time, in clock ticks since boot (field 22 of its stat; the
+      # name before it can hold spaces).
+      started() {
+        local stat
+        stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+        read -ra stat <<<"''${stat##*) }"
+        echo "''${stat[19]}"
+      }
+
+      # USER_HZ, which is 100 on x86 and Arm.
+      ticks=100
+      units=(${lib.escapeShellArgs (map (key: "${unitOf key}.service") (lib.attrNames allRunners))})
+      for unit in "''${units[@]}"; do
+        # Not while it starts: its ExecStartPre processes would look like leftovers.
+        [ "$(systemctl show -p ActiveState --value "$unit")" = active ] || continue
+        main=$(systemctl show -p MainPID --value "$unit")
+        [ "$main" -gt 0 ] || continue
+        procs=/sys/fs/cgroup$(systemctl show -p ControlGroup --value "$unit")/cgroup.procs
+        [ -r "$procs" ] || continue
+
+        # The processes first and the worker second, so a job that starts in between
+        # has none of its processes in the list. The minute is for a worker that is
+        # forked but does not have its name yet.
+        mapfile -t pids <"$procs"
+        read -r uptime _ </proc/uptime
+        before=$(((''${uptime%.*} - 60) * ticks))
+        while read -r pid; do
+          if [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = Runner.Worker ]; then
+            worker=$(started "$pid") || continue
+            [ "$worker" -ge "$before" ] || before=$worker
+          fi
+        done <"$procs"
+
+        leftovers=()
+        for pid in "''${pids[@]}"; do
+          [ "$pid" != "$main" ] || continue
+          start=$(started "$pid") || continue
+          [ "$start" -lt "$before" ] || continue
+          leftovers+=("$pid:$start")
+        done
+        [ "''${#leftovers[@]}" -gt 0 ] || continue
+
+        echo "$unit: stopping ''${#leftovers[@]} processes of finished jobs"
+        for signal in TERM KILL; do
+          for leftover in "''${leftovers[@]}"; do
+            pid=''${leftover%:*}
+            # Still the same process, not a reused PID.
+            [ "$(started "$pid")" = "''${leftover#*:}" ] || continue
+            kill -s "$signal" "$pid" 2>/dev/null || true
+          done
+          [ "$signal" = KILL ] || sleep 5
+        done
+      done
+    '';
+  };
+
+  # devHost.githubApp.reader, where the host has it: this module can be imported
+  # without devHost.
+  reader = config.devHost.githubApp.reader or null;
+
   # `orgRunners`: organisation runners with the module-wide labels only, for
   # any repository's jobs. `org-<n>`, registered as `namePrefix-org-<n>`.
   orgKeys = map (n: "org-${toString n}") (lib.range 1 cfg.orgRunners);
@@ -1169,6 +1245,28 @@ in
       };
     };
 
+    readerToken = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Let the jobs read the token of `devHost.githubApp.reader`, where the host
+        sets one, by adding `user` to its group. nix and git then fetch the private
+        repositories the App can read, such as a flake input or a submodule; without
+        it git stops with "could not read Username for 'https://github.com'". Every
+        job on these runners can read the token, whichever repository it is from.
+      '';
+    };
+
+    stopLeftovers = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Every five minutes, stop the processes that finished jobs left running in
+        the runners' units. A job that means to leave a daemon behind for a later
+        one needs this off.
+      '';
+    };
+
     removeStaleDirs = mkOption {
       type = types.bool;
       default = true;
@@ -1215,7 +1313,13 @@ in
       }
     ];
 
-    users.groups.${cfg.group} = lib.mkIf cfg.createUser { };
+    users.groups = lib.mkMerge [
+      { ${cfg.group} = lib.mkIf cfg.createUser { }; }
+      # Not mkIf: the group's name is read even where the condition is false.
+      (lib.optionalAttrs (cfg.readerToken && reader != null) {
+        ${reader.group}.members = [ cfg.user ];
+      })
+    ];
     users.users.${cfg.user} = lib.mkIf cfg.createUser {
       createHome = true;
       description = "GitHub Actions self-hosted runners";
@@ -1325,6 +1429,15 @@ in
           };
         };
       })
+      (lib.mkIf cfg.stopLeftovers {
+        github-runners-stop-leftovers = {
+          description = "Stop processes that finished GitHub Actions jobs left running";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe stopLeftovers;
+          };
+        };
+      })
       (lib.mkIf cfg.removeStaleDirs {
         # Type = exec with RemainAfterExit: boot and the switch do not wait on
         # a large delete, and a switch that changes the set of runners (and
@@ -1362,6 +1475,14 @@ in
         OnCalendar = "weekly";
         Persistent = true;
         RandomizedDelaySec = "1h";
+      };
+    };
+
+    systemd.timers.github-runners-stop-leftovers = lib.mkIf cfg.stopLeftovers {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "5min";
+        OnUnitInactiveSec = "5min";
       };
     };
 
