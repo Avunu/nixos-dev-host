@@ -199,6 +199,7 @@
       # github-runner-gc checks that garbage collection waits for the runners' jobs.
       # github-runner-heal checks that a job's started hook clears submodules an
       # earlier job left half cloned.
+      # github-runner-leftovers checks that processes of finished jobs are stopped, and nothing else.
       # github-runner-sweep checks the shared tool cache and the sweep of
       # checkouts nothing uses any more.
       # github-runner-syscalls checks that the runners may call capset (Chromium's renderer needs it).
@@ -215,6 +216,7 @@
           import ./tests/github-runner-gc.nix { inherit inputs; }
         );
         github-runner-heal = pkgs.testers.runNixOSTest ./tests/github-runner-heal.nix;
+        github-runner-leftovers = pkgs.testers.runNixOSTest ./tests/github-runner-leftovers.nix;
         github-runner-sweep = pkgs.testers.runNixOSTest ./tests/github-runner-sweep.nix;
         github-runner-syscalls = pkgs.testers.runNixOSTest ./tests/github-runner-syscalls.nix;
         runners-gate = pkgs.testers.runNixOSTest ./tests/runners-gate.nix;
