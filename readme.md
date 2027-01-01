@@ -341,6 +341,7 @@ which carries the reasoning for each one.
 | trustTsc | off | `tsc=reliable` — only where the kernel wrongly gives the clock up |
 | maxIdleState | null | `processor.max_cstate`, `intel_idle.max_cstate` — power and heat |
 | isolatedCores | null | `isolcpus`, `nohz_full`, `rcu_nocbs` — nothing else runs on those CPUs |
+| lateWriteback | off | `vm.dirty_*` — a crash can lose the last five minutes of files, on every disk |
 | relaxedNixDisk | off | rarer flushes on `nixDiskDevice` — a power cut can mean making /nix again |
 
 The kernel parameters need a reboot. Each one's reasoning is in `modules/options.nix`.
