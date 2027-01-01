@@ -332,6 +332,19 @@ which carries the reasoning for each one.
 | networkTuning | on | bpftune |
 | sambaShares | off | home directories to the LAN; opens 139/445 |
 
+| performance.* | Default | Kernel parameter, and what it costs |
+| --- | --- | --- |
+| mitigationsOff | off | `mitigations=off` — no guards against CPU flaws between programs |
+| iommuPassthrough | off | `iommu=pt` — devices are not kept to their own buffers |
+| watchdogsOff | off | `nowatchdog` — a hung CPU is not reported |
+| preemption | null | `preempt=lazy` or `full` — `full` is for latency, and costs throughput |
+| trustTsc | off | `tsc=reliable` — only where the kernel wrongly gives the clock up |
+| maxIdleState | null | `processor.max_cstate`, `intel_idle.max_cstate` — power and heat |
+| isolatedCores | null | `isolcpus`, `nohz_full`, `rcu_nocbs` — nothing else runs on those CPUs |
+| relaxedNixDisk | off | rarer flushes on `nixDiskDevice` — a power cut can mean making /nix again |
+
+The kernel parameters need a reboot. Each one's reasoning is in `modules/options.nix`.
+
 ## Repository layout
 
 `nixosModules.devHost` is one module, assembled from `modules/`:
@@ -340,6 +353,7 @@ which carries the reasoning for each one.
 | --- | --- |
 | modules/options.nix | every devHost.* option |
 | modules/boot.nix | kernel, command line, sysctls, bootloader |
+| modules/performance.nix | the `devHost.performance` toggles |
 | modules/storage.nix | disko table, btrfs profile, swap, zswap, block layer |
 | modules/nix.nix | Determinate Nix, nix settings, the build resource guards, the upgrade timer |
 | modules/networking.nix | networkd, Avahi, ssh, firewall, Samba |
