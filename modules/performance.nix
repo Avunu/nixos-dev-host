@@ -30,5 +30,14 @@ in
       "rcu_nocbs=${cores}"
     ];
 
+  # Above boot.nix's mkDefault, below a host's own value.
+  boot.kernel.sysctl = mkIf cfg.lateWriteback (
+    mapAttrs (_: mkOverride 900) {
+      "vm.dirty_expire_centisecs" = 30000;
+      "vm.dirty_background_ratio" = 20;
+      "vm.dirty_ratio" = 40;
+    }
+  );
+
   nix.settings = mkIf cfg.relaxedNixDisk { fsync-metadata = false; };
 }

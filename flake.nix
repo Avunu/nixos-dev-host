@@ -238,6 +238,11 @@
               }).config;
             off = self.nixosConfigurations.example.config;
             on = with' { };
+            # A host's own value still wins over the toggle's, and that over boot.nix's.
+            late = with' {
+              devHost.performance.lateWriteback = true;
+              boot.kernel.sysctl."vm.dirty_ratio" = 30;
+            };
             refused = with' { devHost.nixDiskDevice = nixpkgs.lib.mkForce null; };
             commit = c: builtins.elem "commit=120" c.fileSystems."/nix".options;
             failed = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
@@ -245,6 +250,9 @@
           assert commit on && !(commit off);
           assert !on.nix.settings.fsync-metadata && !(off.nix.settings ? fsync-metadata);
           assert failed on == [ ];
+          assert off.boot.kernel.sysctl."vm.dirty_background_ratio" == 5;
+          assert late.boot.kernel.sysctl."vm.dirty_background_ratio" == 20;
+          assert late.boot.kernel.sysctl."vm.dirty_ratio" == 30;
           assert builtins.any (nixpkgs.lib.hasInfix "relaxedNixDisk needs") (failed refused);
           pkgs.runCommand "performance-eval" { } "touch $out";
         runners-gate = pkgs.testers.runNixOSTest ./tests/runners-gate.nix;

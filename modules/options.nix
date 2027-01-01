@@ -561,6 +561,23 @@ with lib;
         '';
       };
 
+      lateWriteback = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Keep written files in memory for up to five minutes before they go to
+          the disk, not 30 seconds, and up to 20% of the available memory of
+          them, not 5% (`vm.dirty_expire_centisecs`, `vm.dirty_background_ratio`,
+          `vm.dirty_ratio`). A file deleted by then, as a build's temporary ones
+          may be, is never written at all.
+
+          For a machine with memory to spare. It holds for every disk, so a crash
+          can lose the last five minutes of all that was not synced. And when
+          40% is reached, whoever writes waits for the disk, for longer than with
+          the 10% of modules/boot.nix.
+        '';
+      };
+
       relaxedNixDisk = mkOption {
         type = types.bool;
         default = false;

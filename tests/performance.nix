@@ -13,6 +13,9 @@ let
       ];
       boot.kernelPackages = pkgs.linuxPackages_latest;
       virtualisation.cores = 2;
+      # The kernel also holds each service to its share of the vm.dirty_* limits, and
+      # with the default 1 GB that is less than the file lateWriteback is tested with.
+      virtualisation.memorySize = 3072;
     };
 in
 {
@@ -29,6 +32,7 @@ in
       trustTsc = true;
       maxIdleState = 1;
       isolatedCores = "1";
+      lateWriteback = true;
     };
   };
 
@@ -53,6 +57,29 @@ in
             assert not [w for w in words["plain"] if w.startswith(name)], (name, words["plain"])
         assert preemption(plain) == "lazy"
         assert plain.succeed("cat /sys/devices/system/cpu/isolated").strip() == ""
+
+    with subtest("lateWriteback: a file deleted after 45 seconds never gets to the disk"):
+        def dirty(machine):
+            return int(machine.succeed("awk '/^Dirty:/ {print $2}' /proc/meminfo"))
+
+        def written(machine):
+            """MB written to the disk since the boot."""
+            return int(machine.succeed("awk '$3 == \"vda\" {print $10 * 512 / 1000000}' /proc/diskstats | cut -d. -f1"))
+
+        before = {}
+        for machine in [plain, fast]:
+            machine.succeed("sync")
+            before[machine.name] = written(machine)
+            machine.succeed("head -c 30M /dev/urandom > /var/tmp/file")
+            assert dirty(machine) > 25000, (machine.name, dirty(machine))
+        plain.succeed("sleep 45")
+        kept = {m.name: dirty(m) for m in [plain, fast]}
+        assert kept["plain"] < 5000 and kept["fast"] > 25000, kept
+        for machine in [plain, fast]:
+            machine.succeed("rm /var/tmp/file; sync")
+        wrote = {m.name: written(m) - before[m.name] for m in [plain, fast]}
+        print("MB written:", wrote)
+        assert wrote["plain"] >= 30 and wrote["fast"] < 15, wrote
 
     with subtest("on: each is there and does something"):
         for name in names:
