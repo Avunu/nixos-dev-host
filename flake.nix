@@ -29,12 +29,9 @@
       inputs.darwin.follows = "";
       inputs.home-manager.follows = "";
     };
+    # The shared system modules (nixosCommon.*) and the installer.
     nixos-common = {
       url = "github:Avunu/nixos-common/release";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    nixos-install-helper = {
-      url = "github:Avunu/nixos-install-helper";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.disko.follows = "disko";
     };
@@ -83,12 +80,12 @@
       # part of devHost: a host that wants them imports it beside devHost.
       nixosModules.githubRepoRunners = ./modules/github-repo-runners.nix;
 
-      # nixos-install-helper's lib.mkHost with this project filled in: what this
+      # nixos-common's lib.mkHost with this project filled in: what this
       # flake's own installer is built from, and the one call a host repo's
       # flake makes.
       lib.mkHost =
         args:
-        inputs.nixos-install-helper.lib.mkHost (
+        inputs.nixos-common.lib.mkHost (
           {
             inherit nixpkgs;
             module = self.nixosModules.devHost;
@@ -188,7 +185,7 @@
       # build-time dependency and `nix flake check` would compile the entire
       # system to tell you the eval worked.
       #
-      # The offline-install-* checks beside it are nixos-install-helper's: they
+      # The offline-install-* checks beside it are nixos-common's: they
       # build an ISO and install from it in a network-less VM, so they take a
       # while. Build `.#checks.x86_64-linux.eval` alone for the quick answer.
       #

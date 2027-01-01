@@ -7,7 +7,7 @@
 # every refreshInterval after, and writes it where githubTokenFile points.
 # Everything that read the stored token reads this one the same way:
 #
-#   - nixos-install-helper renders githubTokenFile into its root-only
+#   - nixos-common renders githubTokenFile into its root-only
 #     nix.conf include and git credential helper. It does that at activation
 #     and from its own unit, so that unit runs again after every refresh
 #     (OnSuccess below), or root's copy would be an hour old by the next one.
@@ -83,7 +83,7 @@ let
   # What reads the token unattended, so it waits for the first one at boot.
   # nix-daemon is not among them: nix reads the include on every invocation,
   # and holding the daemon back until GitHub answers would hold back the box.
-  # Whether nixos-install-helper is rendering this token (githubTokenFile was
+  # Whether nixos-common is rendering this token (githubTokenFile was
   # not forced elsewhere), and so has a unit to run again after each refresh.
   rendered = config.devHost.githubTokenFile == cfg.tokenFile;
 
@@ -127,7 +127,7 @@ in
           "agenix-install-secrets.service"
         ];
         before = consumers ++ optional rendered "install-helper-access-tokens.service";
-        # Root's copy of the token (nixos-install-helper's nix.conf include)
+        # Root's copy of the token (nixos-common's nix.conf include)
         # follows every refresh.
         onSuccess = optional rendered "install-helper-access-tokens.service";
         # GitHub unreachable at boot: try again, rather than wait for the timer.
@@ -148,7 +148,7 @@ in
         after = [ "github-app-reader-token.service" ];
       };
 
-      # nixos-install-helper renders root's copy into /run/install-helper,
+      # nixos-common renders root's copy into /run/install-helper,
       # which it creates 0700. nix stats an include before reading it, and a
       # stat that fails with EACCES (rather than ENOENT) aborts the whole of
       # /etc/nix/nix.conf for every user but root, the group's include with

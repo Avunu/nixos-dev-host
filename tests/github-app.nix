@@ -6,7 +6,7 @@
 # What it checks:
 #   - the reader's token: minted narrowed, written 0440 root:github-token in
 #     the access-tokens format, refreshed, and followed by
-#     nixos-install-helper's root-only copy;
+#     nixos-common's root-only copy;
 #   - a member of github-token gets it from nix.conf and from git's credential
 #     helper, a non-member gets neither;
 #   - flakeAutoUpdate with the writer: a token narrowed to the one repository,
@@ -35,7 +35,7 @@ in
         ../modules/github-app.nix
         ../modules/flake-auto-update.nix
         ../modules/github-repo-runners.nix
-        (import ../modules/secrets.nix { inherit (inputs) agenix nixos-install-helper; })
+        (import ../modules/secrets.nix { inherit (inputs) agenix nixos-common; })
       ];
 
       virtualisation.memorySize = 2048;
@@ -145,7 +145,7 @@ in
         assert first["app"] == "${toString readerId}", first
         assert first["body"] == {"permissions": {"contents": "read"}}, first
 
-    with subtest("root's nixos-install-helper copy follows the token"):
+    with subtest("root's nixos-common copy follows the token"):
         machine.wait_until_succeeds("cmp /run/github-app/token /run/install-helper/nix-access-tokens.conf")
 
     with subtest("a refresh replaces it, and root's copy follows again"):
