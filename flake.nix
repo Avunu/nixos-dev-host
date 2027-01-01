@@ -203,6 +203,8 @@
       # github-runner-sweep checks the shared tool cache and the sweep of
       # checkouts nothing uses any more.
       # github-runner-syscalls checks that the runners may call capset (Chromium's renderer needs it).
+      # performance boots a machine with the devHost.performance toggles on and one without;
+      # performance-eval checks the one for the /nix disk.
       # runners-gate checks the gate that system-upgrade's switch runs under, with fake jobs (a
       # Runner.Worker and a mark): the command waits while a job is marked, and holds the lock.
       checks.${system} = template.checks.${system} // {
@@ -219,6 +221,28 @@
         github-runner-leftovers = pkgs.testers.runNixOSTest ./tests/github-runner-leftovers.nix;
         github-runner-sweep = pkgs.testers.runNixOSTest ./tests/github-runner-sweep.nix;
         github-runner-syscalls = pkgs.testers.runNixOSTest ./tests/github-runner-syscalls.nix;
+        performance = pkgs.testers.runNixOSTest ./tests/performance.nix;
+        performance-eval =
+          let
+            with' =
+              module:
+              (self.nixosConfigurations.example.extendModules {
+                modules = [
+                  { devHost.performance.relaxedNixDisk = true; }
+                  module
+                ];
+              }).config;
+            off = self.nixosConfigurations.example.config;
+            on = with' { };
+            refused = with' { devHost.nixDiskDevice = nixpkgs.lib.mkForce null; };
+            commit = c: builtins.elem "commit=120" c.fileSystems."/nix".options;
+            failed = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
+          in
+          assert commit on && !(commit off);
+          assert !on.nix.settings.fsync-metadata && !(off.nix.settings ? fsync-metadata);
+          assert failed on == [ ];
+          assert builtins.any (nixpkgs.lib.hasInfix "relaxedNixDisk needs") (failed refused);
+          pkgs.runCommand "performance-eval" { } "touch $out";
         runners-gate = pkgs.testers.runNixOSTest ./tests/runners-gate.nix;
       };
 

@@ -468,6 +468,113 @@ with lib;
       };
     };
 
+    # Speed bought with something else: isolation between processes, a diagnosis,
+    # power, or what a crash leaves behind. So each is off until a host asks for
+    # it, and modules/performance.nix only turns them into kernel parameters and
+    # mount options. The kernel parameters need a reboot.
+    performance = {
+      mitigationsOff = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          `mitigations=off`: none of the kernel's guards against Spectre,
+          Retbleed and the other CPU flaws. A program can then read memory of
+          another one or of the kernel, so only where everything that runs is
+          trusted alike.
+
+          It helps where much time goes into system calls, page faults and VMs,
+          and depends on the CPU: a Zen 1 or 2 pays for Retbleed and SRSO on
+          every kernel entry and return, a current Intel for next to nothing.
+          `grep . /sys/devices/system/cpu/vulnerabilities/*` says which apply.
+        '';
+      };
+
+      iommuPassthrough = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          `iommu=pt`: the host's own devices reach memory without translation,
+          which saves a little on each disk and network request. A faulty or
+          hostile device is then not kept to its buffers. No effect where the
+          firmware has the IOMMU off (`ls /sys/kernel/iommu_groups` is empty).
+        '';
+      };
+
+      watchdogsOff = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          `nowatchdog`: no soft or hard lockup detector. It saves a timer and a
+          performance counter per CPU, so slightly less power at idle. A CPU that
+          hangs is then not reported in the journal.
+        '';
+      };
+
+      preemption = mkOption {
+        type = types.nullOr (
+          types.enum [
+            "lazy"
+            "full"
+          ]
+        );
+        default = null;
+        description = ''
+          `preempt=`: when the kernel lets a waiting task interrupt a running
+          one. `full` answers sooner and switches more, for audio or a desktop;
+          `lazy` lets ordinary tasks finish their slice, for throughput, and is
+          what these kernels do when this is null. Leave it on a CI machine.
+        '';
+      };
+
+      trustTsc = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          `tsc=reliable`: never check the CPU's own clock against another one.
+          Only for a machine that wrongly gives it up
+          (`cat /sys/devices/system/clocksource/clocksource0/current_clocksource`
+          says something other than `tsc`). Where it does say `tsc` there is
+          nothing to gain, and a clock that does drift goes unnoticed.
+        '';
+      };
+
+      maxIdleState = mkOption {
+        type = types.nullOr (types.ints.between 1 9);
+        default = null;
+        example = 1;
+        description = ''
+          The deepest sleep an idle CPU may enter (`processor.max_cstate` and
+          `intel_idle.max_cstate`). 1 wakes in the least time and costs the most
+          power and heat, which also leaves less room for the busy cores to run
+          faster. For latency, not for builds.
+        '';
+      };
+
+      isolatedCores = mkOption {
+        type = types.nullOr (types.strMatching "[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*");
+        default = null;
+        example = "2-5,8";
+        description = ''
+          CPUs the scheduler leaves alone (`isolcpus`, `nohz_full` and
+          `rcu_nocbs`), for programs pinned to them by hand. Nothing else runs
+          there, so a machine that builds has that many fewer.
+        '';
+      };
+
+      relaxedNixDisk = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          On the disk of `nixDiskDevice`, write out every two minutes what
+          btrfs would write every 30 seconds, and do not wait for the disk
+          after each change to Nix's database. A crash or a power cut can lose
+          the last builds, and can leave a database that does not match the
+          store, which then has to be made again. Nothing outside /nix is
+          affected, and it is refused without that disk.
+        '';
+      };
+    };
+
     features = {
       autoUpgrade = mkOption {
         type = types.bool;

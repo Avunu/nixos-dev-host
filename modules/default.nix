@@ -7,6 +7,7 @@
 #
 #   options.nix     every devHost.* option, features.* included
 #   boot.nix        kernel, kernel command line, sysctls, bootloader
+#   performance.nix the devHost.performance toggles, all off by default
 #   storage.nix     the disko partition table, the btrfs profile, swap and
 #                   zswap, and the block-layer tuning
 #   nix.nix         Determinate Nix (its module is imported below), nix
@@ -57,6 +58,7 @@
     ./networking.nix
     ./nix.nix
     ./packages.nix
+    ./performance.nix
     ./services.nix
     ./storage.nix
     ./system.nix

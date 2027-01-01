@@ -99,7 +99,8 @@ in
             # filesystems needed to boot (nixos/lib/utils.nix), so it is
             # mounted in the initrd, before the init that lives inside it is
             # run.
-            mountOptions = btrfsMountOptions cfg.nixDiskCompression;
+            mountOptions =
+              btrfsMountOptions cfg.nixDiskCompression ++ optional cfg.performance.relaxedNixDisk "commit=120";
             # One copy of the metadata, unlike the root: a store is mostly
             # metadata-heavy small files and can be rebuilt or downloaded
             # again, so a second copy of it costs more space and writes than
