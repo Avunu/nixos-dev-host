@@ -197,6 +197,7 @@
       # github-runner-cleanup checks the runners' shared Nix cache, its pruning
       # and the removal of retired runners' directories, also in a VM.
       # github-runner-gc checks that garbage collection waits for the runners' jobs.
+      # github-runner-gc-hold checks that it holds them back only briefly.
       # github-runner-heal checks that a job's started hook clears submodules an
       # earlier job left half cloned.
       # github-runner-leftovers checks that processes of finished jobs are stopped, and nothing else.
@@ -214,6 +215,9 @@
         github-runner-cleanup = pkgs.testers.runNixOSTest ./tests/github-runner-cleanup.nix;
         github-runner-gc = pkgs.testers.runNixOSTest (
           import ./tests/github-runner-gc.nix { inherit inputs; }
+        );
+        github-runner-gc-hold = pkgs.testers.runNixOSTest (
+          import ./tests/github-runner-gc-hold.nix { inherit inputs; }
         );
         github-runner-heal = pkgs.testers.runNixOSTest ./tests/github-runner-heal.nix;
         github-runner-leftovers = pkgs.testers.runNixOSTest ./tests/github-runner-leftovers.nix;

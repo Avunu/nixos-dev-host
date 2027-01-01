@@ -153,6 +153,12 @@ let
   #   - nix-gc takes the lock exclusively and collects only with no job marked.
   #     It looks for an idle moment for `gc.idleWait`, and then holds the lock
   #     so running jobs drain and new ones wait, for at most `gc.drainWait`.
+  #     Deleting then goes on for at most `gc.maxHold`, and stops at
+  #     `gc.maxFreed`: the store is what makes the next jobs quick.
+  #   - Nix ends with a pass over every file nix-optimise has linked, and only
+  #     that gives the space of the deleted ones back. It can take hours (on a
+  #     budget SSD, 500 links a second, of 7.7 million) and touches no store path,
+  #     so the lock is let go of before it.
   #   - determinate-nixd's own disk-pressure collector, which no unit here can
   #     order against, is turned off. `gc.minFreePercent` replaces it.
   #
@@ -226,8 +232,8 @@ let
       ${pkgs.coreutils}/bin/rm -f ${gateJobs}/${key} || exit 0
     '';
 
-  # Holds fd 9, the lock, through the exec, so it is let go of when the
-  # collection ends, whichever way it ends.
+  # Holds the lock on fd 9, which the collector does not get, so it is let go of
+  # when this script says so or ends, whichever way it ends.
   gatedCollection = pkgs.writeShellApplication {
     name = "github-runners-gated-gc";
     runtimeInputs = [
@@ -271,7 +277,54 @@ let
       done
 
       touch ${gateStamp}
-      exec ${config.nix.package.out}/bin/nix-collect-garbage ${config.nix.gc.options}
+      collector=${config.nix.package.out}/bin/nix-collect-garbage
+      # The tests shorten it.
+      hold_until=$((SECONDS + ''${GC_MAX_HOLD_SECONDS:-${toString (cfg.gc.maxHold * 60)}}))
+      held=1 stopped="" deleted=0
+      let_go() {
+        [ -n "$held" ] || return 0
+        held=""
+        flock -u 9
+        echo "$deleted store paths deleted. Jobs may start again."
+      }
+
+      exec 8< <(
+        exec 9>&-
+        exec "$collector" ${config.nix.gc.options} ${
+          lib.optionalString (cfg.gc.maxFreed != null)
+            "--max-freed ${toString (cfg.gc.maxFreed * 1000000000)}"
+        } 2>&1
+      )
+      pid=$!
+      while :; do
+        status=0
+        IFS= read -r -t 5 -u 8 line || status=$?
+        if [ "$status" -eq 0 ]; then
+          case "$line" in
+            # One line a path is hundreds of thousands in the journal.
+            "deleting '"*) deleted=$((deleted + 1)) ;;
+            "deleting unused links"*)
+              let_go
+              echo "$line"
+              ;;
+            *) echo "$line" ;;
+          esac
+        elif [ "$status" -le 128 ]; then
+          break # the collector has closed its output; above 128 is the 5 seconds
+        fi
+        if [ -n "$held" ] && [ -z "$stopped" ] && [ "$SECONDS" -ge "$hold_until" ]; then
+          stopped=1
+          kill -INT "$pid" 2>/dev/null || true
+        fi
+      done
+      status=0
+      wait "$pid" || status=$?
+      let_go
+      [ -n "$stopped" ] || exit "$status"
+
+      echo "Stopped after ${toString cfg.gc.maxHold} minutes, for the jobs. The next collection goes on from here."
+      # It deletes no path, and gives back the space of the ones that went.
+      exec "$collector" --max-freed 0
     '';
   };
 
@@ -1225,12 +1278,34 @@ in
 
       drainWait = mkOption {
         type = types.ints.positive;
-        default = 180;
+        default = 60;
         description = ''
           Minutes nix-gc then holds new jobs back while the running ones
           finish. If they have not, it gives up, nix-gc.service fails, and new
-          jobs carry on. Longer than the longest job you expect, or it can never
-          succeed on a busy machine.
+          jobs carry on. Under `minFreePercent` it tries again within the hour,
+          so it need not outlast the longest job, only most of them.
+        '';
+      };
+
+      maxHold = mkOption {
+        type = types.ints.positive;
+        default = 30;
+        description = ''
+          Minutes nix-gc may then spend deleting, with new jobs held back. It
+          stops there, and the next collection goes on with the rest. The pass
+          over the store's hard links that follows holds nobody back.
+        '';
+      };
+
+      maxFreed = mkOption {
+        type = types.nullOr types.ints.positive;
+        default = 100;
+        description = ''
+          GB after which a collection stops, as Nix counts them: before the
+          filesystem's compression, so the disk gains less. Nix deletes what
+          nothing refers to, in no useful order and whatever its age, and that is
+          also what the next job would have found already built. Null deletes all
+          of it.
         '';
       };
 
@@ -1240,7 +1315,8 @@ in
         description = ''
           Run nix-gc when less than this much of /nix/store's filesystem is
           free, checked hourly, and at most every 6 hours. This takes the place
-          of determinate-nixd's collector. 0 leaves only `nix.gc.dates`.
+          of determinate-nixd's collector, and of `nix.gc.dates`: nothing is
+          collected while there is room. 0 leaves only `nix.gc.dates`.
         '';
       };
     };
@@ -1333,6 +1409,12 @@ in
     # private submodules) are silently ignored.
     nix.settings.trusted-users = [ cfg.user ];
 
+    # By free space, not by the calendar. Above nixos-common's mkDefault, below
+    # a host's own definition.
+    nix.gc.automatic = lib.mkIf (cfg.gc.waitForJobs && cfg.gc.minFreePercent > 0) (
+      lib.mkOverride 900 false
+    );
+
     # nix-ld itself is normally enabled by devHost. nix-ld falls back to
     # /run/current-system/sw/share/nix-ld when NIX_LD is unset, so the runner
     # units need no extra environment.
@@ -1366,6 +1448,8 @@ in
       ))
       (lib.mkIf cfg.gc.waitForJobs {
         nix-gc.script = lib.mkForce "exec ${lib.getExe gatedCollection}";
+        # Both go through the store's hard links: one at a time.
+        nix-optimise.after = [ "nix-gc.service" ];
         github-runners-gc-under-pressure = lib.mkIf (cfg.gc.minFreePercent > 0) {
           description = "Collect Nix garbage if the store's disk is nearly full";
           serviceConfig = {

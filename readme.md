@@ -256,12 +256,19 @@ turns it off). The host owns the token's secret. See
 option.
 
 Garbage collection waits for the jobs, because one during a job deletes store
-paths its later steps need. nix-gc looks for a moment with no job running
-(`gc.idleWait`), then holds new jobs back while the running ones finish
-(`gc.drainWait`). If they don't finish, it gives up and nix-gc.service fails.
+paths its later steps need. It runs when less than `gc.minFreePercent` of the
+store's disk is free, not by the calendar: it deletes whatever nothing refers to,
+which is also what the next job would have found already built.
+
+nix-gc looks for a moment with no job running (`gc.idleWait`), then holds new jobs
+back while the running ones finish (`gc.drainWait`). If they don't finish, it gives
+up, nix-gc.service fails, and it tries again within the hour. Then it deletes, for
+at most `gc.maxHold` minutes and `gc.maxFreed` GB, and lets the jobs go. Nix's pass
+over the store's hard links comes last, and can take hours with jobs running: until
+it is through, `df` shows little of the space.
+
 determinate-nixd's own disk-pressure collector can't be made to wait, so it is
-turned off, and nix-gc also runs when less than `gc.minFreePercent` of the store's
-disk is free. That setting reaches a running daemon only after `systemctl restart
+turned off. That setting reaches a running daemon only after `systemctl restart
 nix-daemon`, so do that while no job is running, or reboot. Run a manual collection
 with `systemctl start nix-gc`, not `nix-collect-garbage`.
 
