@@ -392,9 +392,10 @@ All reversible, and each argued where it is set:
 - **Determinate Nix, not nixpkgs' Nix.** Its module replaces `nix.package` and
   runs the daemon as `determinate-nixd`, which owns `/etc/nix/nix.conf`; what
   NixOS generates from `nix.settings` lands in `nix.custom.conf`, which it
-  includes. The Nix version therefore follows the `determinate` input's lock,
+  includes. The Nix version therefore follows nixos-common's release,
   not nixpkgs'. Anything here that runs `nix` uses `config.nix.package` rather
-  than `pkgs.nix` for that reason. `determinate.enable = false` turns it off.
+  than `pkgs.nix` for that reason. `nixosCommon.nix.determinate.enable = false`
+  turns it off.
 - **The build is not throttled.** `max-jobs` and `cores` stay at their
   defaults; capping parallelism on the machine whose job is compiling is the
   wrong end of the problem. What is bounded is `nix-daemon`'s share of memory

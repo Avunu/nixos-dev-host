@@ -10,9 +10,8 @@
 #   performance.nix the devHost.performance toggles, all off by default
 #   storage.nix     the disko partition table, the btrfs profile, swap, and the
 #                   block-layer tuning
-#   nix.nix         Determinate Nix (its module is imported below), nix
-#                   settings, the build resource guards, the upgrade script
-#                   and its timer
+#   nix.nix         notes on Determinate Nix (nixos-common brings it), and the
+#                   build resource guards
 #   flake-auto-update.nix
 #                   the timer that re-locks a repository's flake and pushes
 #                   the lock (devHost.flakeAutoUpdate, off by default); with
@@ -44,7 +43,6 @@
 { inputs }:
 {
   imports = [
-    inputs.determinate.nixosModules.default
     inputs.disko.nixosModules.disko
     inputs.nixos-common.nixosModules.default
 

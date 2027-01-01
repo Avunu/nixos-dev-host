@@ -33,7 +33,7 @@ in
     { lib, ... }:
     {
       imports = [
-        inputs.determinate.nixosModules.default
+        inputs.nixos-common.inputs.determinate.nixosModules.default
         ../modules/github-repo-runners.nix
       ];
 

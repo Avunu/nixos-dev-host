@@ -12,7 +12,7 @@ let
 in
 {
   # ── Determinate Nix ─────────────────────────────────────────
-  # modules/default.nix imports Determinate's NixOS module, which does the
+  # nixos-common imports Determinate's NixOS module, which does the
   # switch: nix.package becomes Determinate Nix, nix-daemon runs under
   # determinate-nixd, and the nix.conf NixOS generates from everything below
   # moves to /etc/nix/nix.custom.conf, which determinate-nixd's own nix.conf
@@ -34,7 +34,7 @@ in
   #    timers evaluate with the Nix the daemon is running. pkgs.nix is
   #    nixpkgs' Nix, and would quietly keep the machine half on the old one.
   #
-  # `determinate.enable = false` backs this out; nix.package then falls back to
+  # `nixosCommon.nix.determinate.enable = false` backs this out; nix.package then falls back to
   # pkgs.nix and nothing else here changes.
 
   # ── Resource guards ─────────────────────────────────────────
