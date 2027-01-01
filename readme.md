@@ -22,7 +22,7 @@ build alone and protects the SSH session you would need in order to stop it.
 | Toolchain | Python, Node, Bun, cmake, ccache, gh, direnv + nix-direnv, nix-ld |
 | Upgrades | one daily timer that only rebuilds when something actually moved — a local flake's lock, or the host repository's revision |
 | Secrets | agenix, decrypting with a pre-provisioned identity at `/etc/agenix/key` — not the SSH host key, so a redeploy never needs a re-key |
-| Deployment | [nixos-install-helper](https://github.com/Avunu/nixos-install-helper): nixos-anywhere, an unattended offline ISO, a guided ISO |
+| Deployment | [nixos-common](https://github.com/Avunu/nixos-common): nixos-anywhere, an unattended offline ISO, a guided ISO |
 
 ## Install and update
 
@@ -57,7 +57,7 @@ unattended ISO or guided ISO. `nix run github:Avunu/nixos-dev-host#bootstrap`
 runs the repository step on its own.
 
 The bootstrap, the template it writes and `lib.mkHost` itself come from
-[nixos-install-helper](https://github.com/Avunu/nixos-install-helper)
+[nixos-common](https://github.com/Avunu/nixos-common)
 (`lib.mkHost`, documented in its `docs/integration.md`); this flake's
 `lib.mkHost` is that function with `devHost` filled in.
 
@@ -119,7 +119,7 @@ producing a machine that cannot decrypt anything. The devShell tries
 `$AGENIX_IDENTITY`, then `~/.ssh/id_ed25519` and `~/.ssh/id_rsa` (`lib.mkHost`'s
 `identityPaths`).
 
-`devHost.githubTokenFile` (an alias of nixos-install-helper's
+`devHost.githubTokenFile` (an alias of nixos-common's
 `installHelper.githubTokenFile`, which a host repo sets from
 `secrets/github-token.age`) points at a secret holding the token, bare or as
 the nix.conf line `access-tokens = github.com=<token>`. nix `!include`s it and
@@ -353,9 +353,9 @@ The kernel parameters need a reboot. Each one's reasoning is in `modules/options
 |  |  |
 | --- | --- |
 | modules/options.nix | every devHost.* option |
-| modules/boot.nix | kernel, command line, sysctls, bootloader |
+| modules/boot.nix | kernel, command line, sysctls, zswap, bootloader |
 | modules/performance.nix | the `devHost.performance` toggles |
-| modules/storage.nix | disko table, btrfs profile, swap, zswap, block layer |
+| modules/storage.nix | disko table, btrfs profile, swap, block layer |
 | modules/nix.nix | Determinate Nix, nix settings, the build resource guards, the upgrade timer |
 | modules/networking.nix | networkd, Avahi, ssh, firewall, Samba |
 | modules/services.nix | the remaining daemons |

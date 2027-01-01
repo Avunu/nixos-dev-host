@@ -1,5 +1,13 @@
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 with lib;
+let
+  cfg = config.devHost;
+in
 {
   # ── Firmware ────────────────────────────────────────────────
   # The blobs amdgpu, most NICs, Wi-Fi and Bluetooth load. nixos-generate-config
@@ -95,7 +103,9 @@ with lib;
       "vm.dirty_background_ratio" = mkDefault 5;
 
       # ── Reclaim ────────────────────────────────────────────
-      # vm.swappiness comes with zswap (common.nix).
+      # Swapping into zswap's pool (below) costs about as little as dropping
+      # page cache, so treat the two alike.
+      "vm.swappiness" = mkIf config.boot.zswap.enable (mkDefault 100);
 
       # No vm.page-cluster override. That used to be pinned to 0 for zram,
       # where every swap-in is a decompression and reading unrequested
@@ -116,6 +126,15 @@ with lib;
       # Background CPU spent keeping high-order pages available. With
       # transparent_hugepage=madvise above, almost nothing here asks for one.
       "vm.compaction_proactiveness" = mkDefault 0;
+    };
+
+    # A compressed pool in RAM in front of the swap partition. zstd, the default:
+    # cores are what this machine has plenty of, so the better ratio wins over
+    # lz4's speed. A changed value is sure to apply only after a reboot: NixOS sets
+    # it in the running kernel too, but one switch late (boot.kernel.sysfs).
+    zswap = {
+      enable = mkDefault (cfg.swapSizeGiB > 0);
+      maxPoolPercent = mkDefault 20;
     };
 
     consoleLogLevel = mkDefault 0;

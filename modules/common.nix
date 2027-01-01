@@ -47,7 +47,5 @@ in
         "--"
       ];
     };
-    # Cores are what this machine has plenty of, so the better ratio wins over lz4's speed.
-    zswap.enable = cfg.swapSizeGiB > 0;
   };
 }

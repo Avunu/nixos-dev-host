@@ -4,10 +4,10 @@
 # the SSH host key. Every install generates a fresh SSH host key, so secrets
 # encrypted to it have to be re-keyed on every redeploy. A key that is carried
 # *into* the install instead — a host repo keeps it as secrets/key.age and
-# nixos-install-helper's lib.mkHost has every install path write it here —
+# nixos-common's lib.mkHost has every install path write it here —
 # survives any number of them.
 #
-# Both halves live in nixos-install-helper's module, shared with every project
+# Both halves live in nixos-common's module, shared with every project
 # built on lib.mkHost: `installHelper.agenixKey` points agenix at the key and
 # keeps it root-only; `installHelper.githubTokenFile` hands a token to nix
 # (access-tokens) and to git (a credential helper, which flake-auto-update.nix
@@ -15,10 +15,10 @@
 # /etc/nixos install gets the same.
 #
 # A function of the flake inputs rather than a module that reads `inputs`:
-# the /etc/nixos flake nixos-install-helper seeds passes its own `inputs` as a
+# the /etc/nixos flake nixos-common seeds passes its own `inputs` as a
 # specialArg, which shadows this flake's `_module.args.inputs`, and that one has
-# neither agenix nor nixos-install-helper in it.
-{ agenix, nixos-install-helper }:
+# neither agenix nor nixos-common in it.
+{ agenix, nixos-common }:
 {
   config,
   lib,
@@ -28,14 +28,14 @@
 {
   imports = [
     agenix.nixosModules.default
-    nixos-install-helper.nixosModules.installHelper
+    nixos-common.nixosModules.installHelper
     # The name every devHost module (and a host's own Nix) uses for it.
     (lib.mkAliasOptionModule [ "devHost" "githubTokenFile" ] [ "installHelper" "githubTokenFile" ])
   ];
 
   config = {
     installHelper = {
-      agenixKey = nixos-install-helper.lib.agenixKeyPath;
+      agenixKey = nixos-common.lib.agenixKeyPath;
       # The lifecycle stays off unless mkProject turns it on (its install
       # systems); the /etc/nixos flake of a local install does not.
       enable = lib.mkDefault false;

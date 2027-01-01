@@ -100,8 +100,8 @@ with lib;
         nodatacow and no compression, so it is a manual job rather than
         something this option can do.
 
-        zswap sits in front of it (see the `zswap.*` kernel params in
-        storage.nix, active whenever this is above 0), compressing pages
+        zswap sits in front of it (`boot.zswap` in boot.nix,
+        active whenever this is above 0), compressing pages
         into a RAM-resident pool before the kernel ever touches the disk.
         Without a backing device zswap has nowhere to spill once that pool
         fills, so this option is also what makes zswap itself functional,
