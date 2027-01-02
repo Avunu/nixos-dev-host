@@ -15,10 +15,6 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    determinate = {
-      url = "https://flakehub.com/f/DeterminateSystems/determinate/*";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -29,7 +25,7 @@
       inputs.darwin.follows = "";
       inputs.home-manager.follows = "";
     };
-    # The shared system modules (nixosCommon.*) and the installer.
+    # The shared system modules (nixosCommon.*), Determinate Nix with them, and the installer.
     nixos-common = {
       url = "github:Avunu/nixos-common/release";
       inputs.nixpkgs.follows = "nixpkgs";
